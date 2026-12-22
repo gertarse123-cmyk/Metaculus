@@ -1,0 +1,63 @@
+name: Backtest
+
+# Manual. Replays resolved questions without leaking outcomes and scores them.
+# Spends credits: keep max_cost small.
+on:
+  workflow_dispatch:
+    inputs:
+      tournaments:
+        description: "Tournaments to take resolved questions from (comma separated)"
+        default: "minibench"
+      resolved_after:
+        description: "Only questions resolved after (YYYY-MM-DD)"
+        default: "2026-11-01"
+      min_open_date:
+        description: "Only questions opened after the models' training cutoff (YYYY-MM-DD)"
+        default: ""
+      limit:
+        default: "40"
+      variants:
+        description: "Space-separated: lean, lean_critic, standard, blind"
+        default: "blind lean"
+      max_cost:
+        description: "USD limit per variant"
+        default: "3"
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Use archived research if any
+        run: bash scripts/restore_logs.sh
+      - name: Fetch, run, report
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ASKNEWS_CLIENT_ID: ${{ secrets.ASKNEWS_CLIENT_ID }}
+          ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
+          FORECASTERS: ${{ vars.FORECASTERS }}
+          UTILITY_MODEL: ${{ vars.UTILITY_MODEL }}
+          CRITIC_MODEL: ${{ vars.CRITIC_MODEL }}
+        run: |
+          uv run python backtest.py fetch --tournaments "${{ inputs.tournaments }}" --resolved-after "${{ inputs.resolved_after }}" --min-open-date "${{ inputs.min_open_date }}" --limit "${{ inputs.limit }}"
+          for v in ${{ inputs.variants }}; do
+            case "$v" in
+              blind)       uv run python backtest.py run --tier lean --name blind --no-research --max-cost "${{ inputs.max_cost }}" ;;
+              lean)        uv run python backtest.py run --tier lean --name lean --max-cost "${{ inputs.max_cost }}" ;;
+              lean_critic) uv run python backtest.py run --tier lean --critic-rounds 1 --critic-model "${CRITIC_MODEL:-openrouter/openai/gpt-6.1-sol}" --name lean_critic --max-cost "${{ inputs.max_cost }}" ;;
+              standard)    uv run python backtest.py run --tier standard --name standard --max-cost "${{ inputs.max_cost }}" ;;
+            esac
+          done
+          uv run python backtest.py report | tee backtest_data/report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backtest
+          path: backtest_data

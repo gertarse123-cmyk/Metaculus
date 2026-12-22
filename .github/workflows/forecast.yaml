@@ -1,0 +1,50 @@
+name: Forecast
+
+# Runs every 2 hours and keeps polling for ~110 minutes inside one job, so a late
+# or skipped cron (common on GitHub) still leaves the bot watching most of the time.
+# Public repositories get these minutes free. A PRIVATE repository has 2,000 free
+# minutes a month: set the repository variable LOOP_MINUTES=1 (one pass per run).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */2 * * *"
+
+concurrency:
+  group: forecast
+  cancel-in-progress: false
+
+permissions:
+  contents: write  # to save logs to the bot-logs branch
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 140
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Restore previous logs
+        run: bash scripts/restore_logs.sh
+      - name: Run bot
+        run: uv run python main.py --mode loop --minutes ${{ vars.LOOP_MINUTES || '110' }} --interval 15
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ASKNEWS_CLIENT_ID: ${{ secrets.ASKNEWS_CLIENT_ID }}
+          ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
+          TOURNAMENT_ID: ${{ vars.TOURNAMENT_ID }}
+          SEASON_END: ${{ vars.SEASON_END }}
+          TIER: ${{ vars.TIER }}
+          FORECASTERS: ${{ vars.FORECASTERS }}
+          CRITIC_MODEL: ${{ vars.CRITIC_MODEL }}
+          CRITIC_ROUNDS: ${{ vars.CRITIC_ROUNDS }}
+          UTILITY_MODEL: ${{ vars.UTILITY_MODEL }}
+          FORECAST_MINIBENCH: ${{ vars.FORECAST_MINIBENCH }}
+          MIN_CREDITS_USD: ${{ vars.MIN_CREDITS_USD }}
+      - name: Save logs to the bot-logs branch
+        if: always()
+        run: bash scripts/save_logs.sh
