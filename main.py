@@ -149,8 +149,9 @@ def main() -> int:
     args = parser.parse_args()
 
     if not os.getenv("METACULUS_TOKEN"):
-        logger.error("METACULUS_TOKEN is not set")
-        return 2
+        # Not configured yet: stay green so scheduled runs don't e-mail failures every 2 hours.
+        logger.warning("METACULUS_TOKEN is not set: nothing to do until the secret is added")
+        return 0
     settings = Settings()
     total_done = total_failed = 0
     try:
