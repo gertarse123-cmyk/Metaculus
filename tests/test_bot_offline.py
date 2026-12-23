@@ -169,3 +169,15 @@ def test_full_framework_path_builds_comment(fake_llm):
     comment = report.explanation
     assert "Forecaster 1" in comment and "Probability" in comment
     assert "extra_metadata_in_explanation is disabled" in comment  # no cost/keys/model config published
+
+
+def test_main_skips_quietly_without_model_key(monkeypatch):
+    import sys
+
+    import main as entry
+
+    monkeypatch.setenv("METACULUS_TOKEN", "x")
+    for k in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--mode", "loop", "--minutes", "1"])
+    assert entry.main() == 0

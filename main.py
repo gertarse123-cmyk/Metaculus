@@ -152,6 +152,11 @@ def main() -> int:
         # Not configured yet: stay green so scheduled runs don't e-mail failures every 2 hours.
         logger.warning("METACULUS_TOKEN is not set: nothing to do until the secret is added")
         return 0
+    if not (os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("ANTHROPIC_API_KEY")):
+        # No model key yet (credits not received): every question would fail and turn
+        # the workflow red every 2 hours. Stay green until the key is added.
+        logger.warning("No model API key (OPENROUTER_API_KEY) set: nothing to do until it is added")
+        return 0
     settings = Settings()
     total_done = total_failed = 0
     try:
